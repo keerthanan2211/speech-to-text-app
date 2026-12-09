@@ -9,7 +9,9 @@ services:
     runtime: node
     plan: free
     rootDir: backend
-    buildCommand: npm install && npm run build
+    # NODE_ENV=production makes npm skip devDependencies, but the build (tsc)
+    # and the migration step (tsx) need them, so include them explicitly.
+    buildCommand: npm install --include=dev && npm run build
     startCommand: npm run migrate && npm start
     envVars:
       - key: NODE_ENV
@@ -27,7 +29,7 @@ services:
       - key: JWT_EXPIRES_IN
         value: 7d
       - key: CORS_ORIGIN
-        value: https://your-frontend-url.example
+        value: https://voicelog-frontend.onrender.com
       - key: ENABLE_WHISPER
         value: 'false'
 
