@@ -1,6 +1,6 @@
 import { api } from '../api';
 import { LiveSpeechRecognizer, SUPPORTED_LANGUAGES } from '../speech';
-import { escapeHtml, formatDate, formatDuration } from '../util';
+import { downloadTextFile, escapeHtml, formatDate, formatDuration } from '../util';
 import { navigate } from '../router';
 import type { Transcript } from '../types';
 
@@ -22,8 +22,8 @@ export function renderHome(root: HTMLElement) {
 
       <div class="recorder-actions">
         <input id="title-input" type="text" placeholder="Title for this transcription" maxlength="200" />
-        <button id="save-btn" disabled>Save to dashboard</button>
-        <button id="whisper-btn" disabled>Re-transcribe with Whisper (optional)</button>
+        <button id="save-btn" class="primary" disabled>Save</button>
+        <button id="download-btn" disabled>Download</button>
       </div>
       <p id="recorder-error" class="error-text"></p>
     </section>
@@ -39,12 +39,9 @@ export function renderHome(root: HTMLElement) {
 
   // ---- live recording state ----
   let recognizer: LiveSpeechRecognizer | null = null;
-  let mediaRecorder: MediaRecorder | null = null;
-  let recordedChunks: Blob[] = [];
   let finalSegments: { text: string; confidence: number | null; offsetMs: number }[] = [];
   let startedAt = 0;
   let timerHandle: number | undefined;
-  let lastAudioBlob: Blob | null = null;
 
   const recordBtn = root.querySelector<HTMLButtonElement>('#record-btn')!;
   const langSelect = root.querySelector<HTMLSelectElement>('#lang-select')!;
@@ -52,7 +49,7 @@ export function renderHome(root: HTMLElement) {
   const timerEl = root.querySelector<HTMLSpanElement>('#timer')!;
   const statusEl = root.querySelector<HTMLSpanElement>('#status')!;
   const saveBtn = root.querySelector<HTMLButtonElement>('#save-btn')!;
-  const whisperBtn = root.querySelector<HTMLButtonElement>('#whisper-btn')!;
+  const downloadBtn = root.querySelector<HTMLButtonElement>('#download-btn')!;
   const titleInput = root.querySelector<HTMLInputElement>('#title-input')!;
   const errorEl = root.querySelector<HTMLParagraphElement>('#recorder-error')!;
 
@@ -70,7 +67,7 @@ export function renderHome(root: HTMLElement) {
     timerEl.textContent = formatDuration(elapsedMs);
   }
 
-  async function startRecording() {
+  function startRecording() {
     errorEl.textContent = '';
     if (!LiveSpeechRecognizer.isSupported()) {
       errorEl.textContent = 'This browser does not support live speech recognition. Try Chrome or Edge.';
@@ -78,28 +75,10 @@ export function renderHome(root: HTMLElement) {
     }
 
     finalSegments = [];
-    recordedChunks = [];
-    lastAudioBlob = null;
     startedAt = Date.now();
     renderTranscriptBox('');
     saveBtn.disabled = true;
-    whisperBtn.disabled = true;
-
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      mediaRecorder = new MediaRecorder(stream);
-      mediaRecorder.ondataavailable = (e) => {
-        if (e.data.size > 0) recordedChunks.push(e.data);
-      };
-      mediaRecorder.onstop = () => {
-        lastAudioBlob = new Blob(recordedChunks, { type: 'audio/webm' });
-        stream.getTracks().forEach((track) => track.stop());
-      };
-      mediaRecorder.start();
-    } catch {
-      errorEl.textContent = 'Microphone access was denied. Allow microphone permission and try again.';
-      return;
-    }
+    downloadBtn.disabled = true;
 
     recognizer = new LiveSpeechRecognizer(langSelect.value, {
       onInterim: (text) => renderTranscriptBox(text),
@@ -109,7 +88,10 @@ export function renderHome(root: HTMLElement) {
         renderTranscriptBox('');
       },
       onError: (message) => {
-        errorEl.textContent = `Speech recognition error: ${message}`;
+        errorEl.textContent =
+          message === 'not-allowed'
+            ? 'Microphone access was denied. Allow microphone permission and try again.'
+            : `Speech recognition error: ${message}`;
       },
       onEnd: () => {
         statusEl.textContent = '';
@@ -126,8 +108,6 @@ export function renderHome(root: HTMLElement) {
   function stopRecording() {
     recognizer?.stop();
     recognizer = null;
-    mediaRecorder?.stop();
-    mediaRecorder = null;
 
     window.clearInterval(timerHandle);
     statusEl.textContent = '';
@@ -135,7 +115,7 @@ export function renderHome(root: HTMLElement) {
     recordBtn.classList.remove('recording');
 
     saveBtn.disabled = finalSegments.length === 0;
-    whisperBtn.disabled = false;
+    downloadBtn.disabled = finalSegments.length === 0;
   }
 
   recordBtn.addEventListener('click', () => {
@@ -162,6 +142,7 @@ export function renderHome(root: HTMLElement) {
       });
       titleInput.value = '';
       finalSegments = [];
+      downloadBtn.disabled = true;
       renderTranscriptBox('');
       await loadList();
     } catch (err) {
@@ -170,27 +151,10 @@ export function renderHome(root: HTMLElement) {
     }
   });
 
-  whisperBtn.addEventListener('click', async () => {
-    if (!lastAudioBlob) return;
-    whisperBtn.disabled = true;
-    whisperBtn.textContent = 'Transcribing...';
-
-    try {
-      const { text } = await api.transcribeWithWhisper(lastAudioBlob);
-      if (text) {
-        finalSegments = [{ text, confidence: null, offsetMs: 0 }];
-        renderTranscriptBox('');
-        titleInput.value ||= 'Whisper transcription';
-        saveBtn.disabled = false;
-      } else {
-        errorEl.textContent = 'Whisper returned no text for this recording.';
-      }
-    } catch (err) {
-      errorEl.textContent = err instanceof Error ? err.message : 'Whisper transcription failed';
-    } finally {
-      whisperBtn.disabled = false;
-      whisperBtn.textContent = 'Re-transcribe with Whisper (optional)';
-    }
+  downloadBtn.addEventListener('click', () => {
+    const content = finalSegments.map((s) => s.text).join(' ').trim();
+    if (!content) return;
+    downloadTextFile(titleInput.value.trim() || 'transcription', content);
   });
 
   // ---- saved transcripts list (CRUD dashboard) ----
@@ -221,6 +185,7 @@ export function renderHome(root: HTMLElement) {
               <td>${formatDate(t.created_at)}</td>
               <td class="actions-cell">
                 <button class="link-btn view-btn" data-id="${t.id}">View / Edit</button>
+                <button class="link-btn download-btn" data-id="${t.id}">Download</button>
                 <button class="link-btn danger delete-btn" data-id="${t.id}">Delete</button>
               </td>
             </tr>
@@ -233,6 +198,13 @@ export function renderHome(root: HTMLElement) {
 
     listContainer.querySelectorAll<HTMLButtonElement>('.view-btn').forEach((btn) => {
       btn.addEventListener('click', () => navigate(`/transcripts/${btn.dataset.id}`));
+    });
+
+    listContainer.querySelectorAll<HTMLButtonElement>('.download-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const item = items.find((i) => i.id === Number(btn.dataset.id));
+        if (item) downloadTextFile(item.title, item.content);
+      });
     });
 
     listContainer.querySelectorAll<HTMLButtonElement>('.delete-btn').forEach((btn) => {
@@ -260,7 +232,6 @@ export function renderHome(root: HTMLElement) {
 
   return () => {
     recognizer?.stop();
-    mediaRecorder?.stop();
     window.clearInterval(timerHandle);
   };
 }

@@ -57,7 +57,15 @@ export async function getOne(req: Request, res: Response) {
   }
 
   const segments = await getSegmentsForTranscript(id);
-  res.json({ ...transcript, segments });
+  res.json({
+    ...transcript,
+    segments: segments.map((s) => ({
+      id: s.id,
+      text: s.text,
+      confidence: s.confidence,
+      offsetMs: s.offset_ms,
+    })),
+  });
 }
 
 export async function update(req: Request, res: Response) {
