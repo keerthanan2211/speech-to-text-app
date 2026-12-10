@@ -76,19 +76,4 @@ export const api = {
     }),
 
   deleteTranscript: (id: number) => request<void>(`/transcripts/${id}`, { method: 'DELETE' }),
-
-  transcribeWithWhisper: async (blob: Blob): Promise<{ text: string }> => {
-    const token = getToken();
-    const form = new FormData();
-    form.append('audio', blob, 'recording.webm');
-
-    const res = await fetch(`${BASE_URL}/transcribe/whisper`, {
-      method: 'POST',
-      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-      body: form,
-    });
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) throw new ApiClientError(res.status, body.error ?? 'Whisper transcription failed');
-    return body;
-  },
 };

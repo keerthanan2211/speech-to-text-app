@@ -1,6 +1,6 @@
 import { api } from '../api';
 import { navigate, params } from '../router';
-import { escapeHtml, formatDate, formatDuration } from '../util';
+import { downloadTextFile, escapeHtml, formatDate, formatDuration } from '../util';
 
 export function renderTranscript(root: HTMLElement) {
   const { id } = params();
@@ -43,6 +43,7 @@ export function renderTranscript(root: HTMLElement) {
           <p class="error-text" id="detail-error"></p>
           <div class="detail-actions">
             <button id="save-btn" class="primary">Save changes</button>
+            <button id="download-btn">Download</button>
             <button id="delete-btn" class="danger">Delete</button>
           </div>
         </section>
@@ -60,6 +61,13 @@ export function renderTranscript(root: HTMLElement) {
         } catch (err) {
           errorEl.textContent = err instanceof Error ? err.message : 'Could not save changes';
         }
+      });
+
+      root.querySelector<HTMLButtonElement>('#download-btn')!.addEventListener('click', () => {
+        downloadTextFile(
+          root.querySelector<HTMLInputElement>('#edit-title')!.value.trim() || transcript.title,
+          root.querySelector<HTMLTextAreaElement>('#edit-content')!.value,
+        );
       });
 
       root.querySelector<HTMLButtonElement>('#delete-btn')!.addEventListener('click', async () => {

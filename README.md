@@ -29,20 +29,23 @@ hosting tier reliably gives you. Given the choice, true real-time feedback with
 the browser API felt like the better user experience for this use case, with
 Whisper kept in as a secondary, optional path rather than the primary one:
 
-**Optional Whisper re-transcription.** While recording, the app also captures
-the raw audio via `MediaRecorder`. After you stop, a "Re-transcribe with
-Whisper" button sends that clip to the backend, which (if enabled) runs it
-through `whisper.cpp` via the `nodejs-whisper` package — fully open source,
-runs locally, no API key. It's feature-flagged off by default
+**Optional Whisper re-transcription (API-level, not wired into the UI).** The
+backend still exposes `POST /api/transcribe/whisper`, which runs an uploaded
+audio clip through `whisper.cpp` via the `nodejs-whisper` package — fully open
+source, runs locally, no API key. It's feature-flagged off by default
 (`ENABLE_WHISPER=false`) because the model + binary want more CPU/RAM than a
-free hosting tier usually offers; flip it on wherever you have the headroom
-(a local machine, or a paid tier) to see it in action.
+free hosting tier usually offers. The frontend doesn't call it directly
+(kept the recording flow to one clear path: record, save or download); it's
+there to demonstrate the open-source-model integration and can be exercised
+with `curl`/Postman, or wired into a button again later if needed.
 
 **Storage + dashboard.** Every saved transcription is stored in PostgreSQL —
 title, full text, language, source (`browser` or `whisper`), duration, plus
 the individual recognized segments with their timestamps. The dashboard lists,
-searches, edits and deletes them against a real authenticated API (JWT), not
-just local state.
+searches, downloads, edits and deletes them against a real authenticated API
+(JWT), not just local state. A transcript can also be downloaded as a `.txt`
+file straight from the recorder (before saving) or from the dashboard/detail
+view (after saving).
 
 ## Tech stack
 
@@ -104,16 +107,23 @@ npm run dev:frontend   # http://localhost:5173
 Open http://localhost:5173, sign up, allow microphone access, and start
 talking.
 
-### Enabling the Whisper fallback locally
+### Trying the Whisper fallback locally
 
 ```bash
 # backend/.env
 ENABLE_WHISPER=true
 ```
 
-The first "Re-transcribe with Whisper" call downloads the `base` ggml model
-(~150 MB) and builds `whisper.cpp` on first use — that first request is slow,
-later ones aren't.
+Then, with the API running and an auth token from `/api/auth/login`:
+
+```bash
+curl -X POST http://localhost:4000/api/transcribe/whisper \
+  -H "Authorization: Bearer <token>" \
+  -F "audio=@sample.wav"
+```
+
+The first call downloads the `base` ggml model (~150 MB) and builds
+`whisper.cpp` on first use — that first request is slow, later ones aren't.
 
 ## Deployment
 
