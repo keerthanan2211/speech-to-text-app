@@ -8,6 +8,13 @@ Built for a hiring assignment — scope is intentionally focused rather than
 exhaustive: a solid auth flow, a real-time transcription panel, and a proper
 CRUD dashboard backed by PostgreSQL, rather than every possible extra.
 
+## Live demo
+
+- **App:** https://voicelog-frontend.onrender.com (sign up, allow microphone access, and start talking; use Chrome or Edge)
+- **API health check:** https://voicelog-api.onrender.com/health
+
+Hosted on Render’s free tier, so the first request after a period of inactivity can take about 50 seconds while the server wakes up.
+
 ## How it works
 
 **Live transcription (primary path).** The browser's own Web Speech API
