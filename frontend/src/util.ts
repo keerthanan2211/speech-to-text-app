@@ -12,6 +12,7 @@ export function formatDate(iso: string): string {
 }
 
 export function formatDuration(ms: number): string {
+  if (!Number.isFinite(ms)) return '0:00';
   const totalSeconds = Math.round(ms / 1000);
   const minutes = Math.floor(totalSeconds / 60);
   const seconds = totalSeconds % 60;
